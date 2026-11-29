@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 env:
-  APP_VERSION: "0.1.0"
+  APP_VERSION: "0.2.0"
   SHERPA_CUDA_SHA256: "7086a4a26e89e27da332f717c1ff525b4a49a6b2f26e7ff0c002eef45bfef55d"
 jobs:
   windows-gpu:
@@ -46,8 +46,10 @@ jobs:
           "check exit code: $LASTEXITCODE"
           "--- transcribe with the CPU provider override (verifies fp16 model + swapped DLLs, not the GPU):"
           $env:TWOSCRIBE_PROVIDER = "cpu"
-          & $cli tests/two-speakers.wav -o out-test.txt
+          & $cli tests/two-speakers.wav -o out-test.txt 2> err.txt
+          Get-Content err.txt | Select-String "speakers found"
           Get-Content out-test.txt
+          if (-not (Select-String -Path err.txt -Pattern "speakers found: 2" -Quiet)) { throw "auto speaker detection did not find 2 speakers" }
           Remove-Item -Recurse -Force smoke
       - name: Build installer
         shell: pwsh

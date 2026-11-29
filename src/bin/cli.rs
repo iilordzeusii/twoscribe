@@ -4,7 +4,7 @@ use twoscribe::{engine, models, to_srt, to_text};
 fn main() {
     let mut file: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
-    let mut speakers = 2;
+    let mut speakers = 0; // 0 = detect automatically
     let mut threads = engine::default_threads();
     let mut srt = false;
     let mut download_only = false;
@@ -13,13 +13,13 @@ fn main() {
     while let Some(a) = args.next() {
         match a.as_str() {
             "-o" | "--output" => out = args.next().map(PathBuf::from),
-            "--speakers" => speakers = args.next().and_then(|v| v.parse().ok()).unwrap_or(2),
+            "--speakers" => speakers = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--threads" => threads = args.next().and_then(|v| v.parse().ok()).unwrap_or(threads),
             "--srt" => srt = true,
             "--download-models" => download_only = true,
             "--check" => check = true,
             "-h" | "--help" => {
-                eprintln!("twoscribe-cli <audio-or-video-file> [-o out.txt] [--srt] [--speakers N] [--threads N]\ntwoscribe-cli --download-models");
+                eprintln!("twoscribe-cli <audio-or-video-file> [-o out.txt] [--srt] [--speakers N (default: auto-detect)] [--threads N]\ntwoscribe-cli --download-models");
                 return;
             }
             _ => file = Some(PathBuf::from(a)),
@@ -36,7 +36,10 @@ fn main() {
     if check {
         #[cfg(feature = "gpu")]
         match twoscribe::gpu::activate() {
-            Ok(p) => println!("provider: {p}"),
+            Ok(p) => {
+                println!("provider: {p}");
+                println!("{}", twoscribe::gpu::report());
+            }
             Err(e) => {
                 println!("gpu not usable: {e}");
                 std::process::exit(3);
@@ -56,6 +59,8 @@ fn main() {
     match engine::run(&file, speakers, threads, &prog) {
         Ok(turns) => {
             eprintln!();
+            let n = turns.iter().map(|t| t.speaker).max().unwrap_or(0);
+            eprintln!("speakers found: {n}");
             let s = if srt { to_srt(&turns) } else { to_text(&turns) };
             match out {
                 Some(o) => std::fs::write(o, s).expect("write failed"),

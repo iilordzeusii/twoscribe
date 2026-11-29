@@ -17,7 +17,7 @@ pub fn default_threads() -> i32 {
     std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4).clamp(1, 16)
 }
 
-/// Transcribe `path` with speaker labels. `speakers` is the number of speakers (2 by default).
+/// Transcribe `path` with speaker labels. `speakers` <= 0 means detect the number of speakers automatically.
 pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32)) -> Result<Vec<Turn>> {
     if !models::ready() {
         bail!("models are not downloaded yet");
@@ -39,7 +39,7 @@ pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32
         p.seg.clone(),
         p.emb.clone(),
         DiarizeConfig {
-            num_clusters: Some(speakers.max(1)),
+            num_clusters: if speakers > 0 { Some(speakers) } else { None },
             threshold: Some(0.5),
             min_duration_on: Some(0.3),
             min_duration_off: Some(0.5),
