@@ -15,7 +15,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          cargo build --release --features static
+          cargo build --release
           Get-ChildItem target/release | Where-Object { $_.Extension -in '.exe','.dll' } | Select Name,Length
       - name: Stage files
         shell: pwsh
