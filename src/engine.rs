@@ -23,6 +23,10 @@ pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32
         bail!("models are not downloaded yet");
     }
     let p = models::paths();
+    #[cfg(feature = "gpu")]
+    let asr_provider = crate::gpu::activate()?;
+    #[cfg(not(feature = "gpu"))]
+    let asr_provider = "cpu".to_string();
     progress("Reading audio", 0.0);
     let samples = audio::decode_16k_mono(path)?;
     let dur = samples.len() as f32 / SR as f32;
@@ -92,7 +96,7 @@ pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32
         jobs.push(Piece { spk: pc.spk, start: st, end: pc.end });
     }
 
-    progress("Loading speech model", 0.05);
+    progress("Loading speech model (may take a minute the first time on GPU)", 0.05);
     let mut asr = TransducerRecognizer::new(TransducerConfig {
         encoder: p.enc.to_string_lossy().into(),
         decoder: p.dec.to_string_lossy().into(),
@@ -103,7 +107,7 @@ pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32
         sample_rate: SR as i32,
         feature_dim: 80,
         decoding_method: "greedy_search".into(),
-        provider: Some("cpu".into()),
+        provider: Some(asr_provider),
         ..Default::default()
     })
     .map_err(|e| anyhow!("cannot load speech model: {e}"))?;

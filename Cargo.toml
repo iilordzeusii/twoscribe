@@ -25,6 +25,7 @@ rubato = "0.15"
 ureq = "2"
 sha2 = "0.10"
 bzip2 = "0.4"
+zip = { version = "0.6", default-features = false, features = ["deflate"], optional = true }
 tar = "0.4"
 eframe = { version = "0.29", optional = true }
 rfd = { version = "0.15", optional = true }
@@ -33,6 +34,7 @@ rfd = { version = "0.15", optional = true }
 default = ["gui"]
 gui = ["dep:eframe", "dep:rfd"]
 static = ["sherpa-rs/static"]
+gpu = ["dep:zip"]
 
 [profile.release]
 opt-level = 3

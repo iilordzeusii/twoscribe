@@ -1,0 +1,73 @@
+name: build-gpu
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpu]
+permissions:
+  contents: write
+env:
+  APP_VERSION: "0.1.0"
+  SHERPA_CUDA_SHA256: "7086a4a26e89e27da332f717c1ff525b4a49a6b2f26e7ff0c002eef45bfef55d"
+jobs:
+  windows-gpu:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force target/release/deps | Out-Null
+          cargo build --release --features gpu
+      - name: Stage files (swap in the CUDA build of sherpa-onnx / onnxruntime)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage | Out-Null
+          Copy-Item target/release/twoscribe.exe stage/
+          Copy-Item target/release/twoscribe-cli.exe stage/
+          Get-ChildItem target/release -Filter *.dll | Copy-Item -Destination stage/
+          Write-Host "CPU dlls before swap:"; Get-ChildItem stage -Filter *.dll | Select Name,Length
+          curl.exe -L --fail -o cuda.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.9/sherpa-onnx-v1.12.9-win-x64-cuda.tar.bz2
+          $h = (Get-FileHash cuda.tar.bz2 -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:SHERPA_CUDA_SHA256) { throw "cuda archive checksum mismatch: $h" }
+          tar -xjf cuda.tar.bz2
+          Get-ChildItem sherpa-onnx-v1.12.9-win-x64-cuda/lib -Filter *.dll | Where-Object { $_.Name -notmatch 'tensorrt|cxx-api' } | Copy-Item -Destination stage/ -Force
+          Write-Host "dlls after swap:"; Get-ChildItem stage | Select Name,Length
+      - name: Smoke test (download models and CUDA libs, check, transcribe on CPU provider)
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse stage smoke
+          $cli = "$PWD\smoke\twoscribe-cli.exe"
+          & $cli --help
+          & $cli --download-models
+          "--- libs present:"
+          Get-ChildItem smoke -Filter *.dll | Where-Object { $_.Name -match 'cud|cublas' } | Select Name,Length
+          "--- check (no NVIDIA GPU on this runner, so this must report not usable):"
+          & $cli --check
+          "check exit code: $LASTEXITCODE"
+          "--- transcribe with the CPU provider override (verifies fp16 model + swapped DLLs, not the GPU):"
+          $env:TWOSCRIBE_PROVIDER = "cpu"
+          & $cli tests/two-speakers.wav -o out-test.txt
+          Get-Content out-test.txt
+          Remove-Item -Recurse -Force smoke
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DGPU installer\twoscribe.iss
+          Get-ChildItem dist | Select Name,Length
+      - name: Install, uninstall test
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\tsinst"
+          Start-Process -Wait dist\TwoScribe-GPU-$env:APP_VERSION-setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir"
+          Get-ChildItem $dir | Select Name,Length
+          if (-not (Test-Path "$dir\onnxruntime_providers_cuda.dll")) { throw "cuda provider missing from install" }
+          & "$dir\twoscribe-cli.exe" --help
+          Start-Process -Wait "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          Start-Sleep 3
+          "install dir exists after uninstall: " + (Test-Path $dir)
+          if (Test-Path $dir) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-gpu
+          path: dist/*.exe

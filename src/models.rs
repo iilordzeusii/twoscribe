@@ -15,6 +15,35 @@ struct Item {
     single_name: &'static str,
 }
 
+#[cfg(not(feature = "gpu"))]
+const ASR_LABEL: &str = "Speech recognition model (NVIDIA Parakeet TDT 0.6B v2)";
+#[cfg(not(feature = "gpu"))]
+const ASR_URL: &str = "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
+#[cfg(not(feature = "gpu"))]
+const ASR_SHA: &str = "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714";
+#[cfg(not(feature = "gpu"))]
+const ASR_EXTRACT: [(&str, &str); 4] = [
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/encoder.int8.onnx", "asr-encoder.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/decoder.int8.onnx", "asr-decoder.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/joiner.int8.onnx", "asr-joiner.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt", "asr-tokens.txt"),
+];
+
+// GPU build: the fp16 model (int8 layers do not run on the GPU).
+#[cfg(feature = "gpu")]
+const ASR_LABEL: &str = "Speech recognition model (NVIDIA Parakeet TDT 0.6B v2, fp16 for GPU)";
+#[cfg(feature = "gpu")]
+const ASR_URL: &str = "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16.tar.bz2";
+#[cfg(feature = "gpu")]
+const ASR_SHA: &str = "37f67a1a6c942dae27d345ee395fbd19e25ee48996faf70fca25779026054cf0";
+#[cfg(feature = "gpu")]
+const ASR_EXTRACT: [(&str, &str); 4] = [
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/encoder.fp16.onnx", "asr-encoder.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/decoder.fp16.onnx", "asr-decoder.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/joiner.fp16.onnx", "asr-joiner.onnx"),
+    ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/tokens.txt", "asr-tokens.txt"),
+];
+
 const ITEMS: [Item; 3] = [
     Item {
         label: "Speaker segmentation model",
@@ -31,15 +60,10 @@ const ITEMS: [Item; 3] = [
         single_name: "speaker-embedding.onnx",
     },
     Item {
-        label: "Speech recognition model (NVIDIA Parakeet TDT 0.6B v2)",
-        url: "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
-        sha256: "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714",
-        extract: &[
-            ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/encoder.int8.onnx", "asr-encoder.onnx"),
-            ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/decoder.int8.onnx", "asr-decoder.onnx"),
-            ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/joiner.int8.onnx", "asr-joiner.onnx"),
-            ("sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/tokens.txt", "asr-tokens.txt"),
-        ],
+        label: ASR_LABEL,
+        url: ASR_URL,
+        sha256: ASR_SHA,
+        extract: &ASR_EXTRACT,
         single_name: "",
     },
 ];
@@ -73,7 +97,13 @@ pub fn paths() -> Paths {
 
 pub fn ready() -> bool {
     let p = paths();
-    [&p.seg, &p.emb, &p.enc, &p.dec, &p.joi, &p.tok].iter().all(|f| f.is_file())
+    let files = [&p.seg, &p.emb, &p.enc, &p.dec, &p.joi, &p.tok].iter().all(|f| f.is_file());
+    #[cfg(feature = "gpu")]
+    {
+        return files && crate::gpu::libs_present();
+    }
+    #[cfg(not(feature = "gpu"))]
+    files
 }
 
 /// Download and verify every model. `progress(label, fraction 0..1 overall)`.
@@ -135,6 +165,8 @@ pub fn download(progress: &dyn Fn(&str, f32)) -> Result<()> {
             }
         }
     }
+    #[cfg(feature = "gpu")]
+    crate::gpu::ensure(progress)?;
     progress("Models ready", 1.0);
     Ok(())
 }

@@ -8,6 +8,7 @@ fn main() {
     let mut threads = engine::default_threads();
     let mut srt = false;
     let mut download_only = false;
+    let mut check = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -16,6 +17,7 @@ fn main() {
             "--threads" => threads = args.next().and_then(|v| v.parse().ok()).unwrap_or(threads),
             "--srt" => srt = true,
             "--download-models" => download_only = true,
+            "--check" => check = true,
             "-h" | "--help" => {
                 eprintln!("twoscribe-cli <audio-or-video-file> [-o out.txt] [--srt] [--speakers N] [--threads N]\ntwoscribe-cli --download-models");
                 return;
@@ -30,6 +32,19 @@ fn main() {
             std::process::exit(1);
         }
         eprintln!();
+    }
+    if check {
+        #[cfg(feature = "gpu")]
+        match twoscribe::gpu::activate() {
+            Ok(p) => println!("provider: {p}"),
+            Err(e) => {
+                println!("gpu not usable: {e}");
+                std::process::exit(3);
+            }
+        }
+        #[cfg(not(feature = "gpu"))]
+        println!("provider: cpu");
+        return;
     }
     if download_only {
         return;

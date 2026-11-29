@@ -1,6 +1,8 @@
 pub mod audio;
 pub mod engine;
 pub mod models;
+#[cfg(feature = "gpu")]
+pub mod gpu;
 
 #[derive(Clone, Debug)]
 pub struct Turn {
