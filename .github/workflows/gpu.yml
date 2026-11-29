@@ -53,6 +53,8 @@ jobs:
           & $cli tests/two-speakers.wav --speakers 2 -o out-2.txt 2> err2.txt
           Get-Content err2.txt | Select-String "speakers found"
           Get-Content out-2.txt
+          foreach ($t in "0.6","0.7","0.8","0.9") { $env:TWOSCRIBE_THRESHOLD = $t; & $cli tests/two-speakers.wav -o out-t.txt 2> errt.txt; "threshold ${t}: " + (Get-Content errt.txt | Select-String "speakers found") }
+          Remove-Item Env:TWOSCRIBE_THRESHOLD
           "--- library report:"; & $cli --check
           Remove-Item -Recurse -Force smoke
       - name: Build installer

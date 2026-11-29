@@ -13,6 +13,11 @@ struct Piece {
     end: f32,
 }
 
+/// Clustering cut-off for automatic speaker counting (higher = fewer speakers).
+fn cluster_threshold() -> f32 {
+    std::env::var("TWOSCRIBE_THRESHOLD").ok().and_then(|v| v.parse().ok()).unwrap_or(0.7)
+}
+
 pub fn default_threads() -> i32 {
     std::thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(4).clamp(1, 16)
 }
@@ -40,7 +45,7 @@ pub fn run(path: &Path, speakers: i32, threads: i32, progress: &dyn Fn(&str, f32
         p.emb.clone(),
         DiarizeConfig {
             num_clusters: if speakers > 0 { Some(speakers) } else { None },
-            threshold: Some(0.5),
+            threshold: Some(cluster_threshold()),
             min_duration_on: Some(0.3),
             min_duration_off: Some(0.5),
             provider: Some("cpu".into()),
