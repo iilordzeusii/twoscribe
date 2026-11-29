@@ -1,0 +1,57 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+env:
+  APP_VERSION: "0.1.0"
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          cargo build --release --features static
+          Get-ChildItem target/release | Where-Object { $_.Extension -in '.exe','.dll' } | Select Name,Length
+      - name: Stage files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory stage | Out-Null
+          Copy-Item target/release/twoscribe.exe stage/
+          Copy-Item target/release/twoscribe-cli.exe stage/
+          Get-ChildItem target/release -Filter *.dll | Copy-Item -Destination stage/
+          Get-ChildItem stage | Select Name,Length
+      - name: Smoke test (real models, real transcription)
+        shell: pwsh
+        run: |
+          $env:Path = "$PWD\stage;$env:Path"
+          .\stage\twoscribe-cli.exe tests/two-speakers.wav -o out-test.txt
+          Get-Content out-test.txt
+          Remove-Item -Recurse -Force stage\models
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\twoscribe.iss
+          Get-ChildItem dist | Select Name,Length
+      - name: Install, run, uninstall test
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\tsinst"
+          Start-Process -Wait dist\TwoScribe-$env:APP_VERSION-setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$dir","/LOG=$env:RUNNER_TEMP\inst.log"
+          Get-ChildItem $dir | Select Name,Length
+          & "$dir\twoscribe-cli.exe" tests/two-speakers.wav -o "$env:RUNNER_TEMP\installed.txt"
+          Get-Content "$env:RUNNER_TEMP\installed.txt"
+          "models present after use: " + (Test-Path "$dir\models\asr-encoder.onnx")
+          Start-Process -Wait "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          Start-Sleep 3
+          "install dir exists after uninstall: " + (Test-Path $dir)
+          if (Test-Path $dir) { Get-ChildItem -Recurse $dir | Select FullName; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/*.exe
