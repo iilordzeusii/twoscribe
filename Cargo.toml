@@ -1,0 +1,41 @@
+[package]
+name = "twoscribe"
+version = "0.1.0"
+edition = "2021"
+description = "Offline two-speaker transcriber (Rust + sherpa-onnx, NVIDIA Parakeet)"
+
+[lib]
+name = "twoscribe"
+path = "src/lib.rs"
+
+[[bin]]
+name = "twoscribe"
+path = "src/bin/gui.rs"
+required-features = ["gui"]
+
+[[bin]]
+name = "twoscribe-cli"
+path = "src/bin/cli.rs"
+
+[dependencies]
+anyhow = "1"
+sherpa-rs = { version = "0.6.8", default-features = false, features = ["download-binaries"] }
+symphonia = { version = "0.5", features = ["all"] }
+rubato = "0.15"
+ureq = "2"
+sha2 = "0.10"
+bzip2 = "0.4"
+tar = "0.4"
+eframe = { version = "0.29", optional = true }
+rfd = { version = "0.15", optional = true }
+
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:rfd"]
+static = ["sherpa-rs/static"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
